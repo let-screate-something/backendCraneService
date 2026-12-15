@@ -1,12 +1,12 @@
 export type Machine = {
   id: string; modelId: string; registrationNumber: string | null; brand: string; name: string; category: "Cranes" | "Trailers" | "Trucks";
-  description: string; specifications: Record<string, string>; photos: string[]; brochureUrl: string | null; branch: string; year: number;
-  hours: number | null; condition: "new" | "used"; status: "available" | "maintenance" | "sold" | "archived";
+  description: string; specifications: Record<string, string>; photos: string[];
+  hours: number | null; status: "available" | "maintenance" | "sold" | "archived";
   rentPerHour: number | null; salePrice: number | null; forRent: boolean; forSale: boolean;
   unitsAvailable?: number;
   createdAt: string; updatedAt: string;
 };
-export type MachineDraft = Omit<Machine, "id" | "modelId" | "createdAt" | "updatedAt">;
+export type MachineDraft = Omit<Machine, "id" | "modelId" | "createdAt" | "updatedAt" | "photos">;
 export type VehicleUpload = { kind: "image" | "brochure"; name: string; mimeType: string; dataBase64: string };
 
 export type Enquiry = {

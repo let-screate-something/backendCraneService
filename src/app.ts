@@ -8,7 +8,7 @@ import { ZodError } from "zod";
 import { join } from "node:path";
 import { clearSession, issueSession, requireAdmin, safeEqual } from "./auth.js";
 import { createCanonicalEnquiry, createVehicleListing, deleteLinkedVehicleListings, getVehicleListing, listCanonicalEnquiries, listVehicleListings, updateCanonicalEnquiryStatus, updateVehicleListing } from "./database.js";
-import { enquiryInputSchema, machineInputSchema, vehicleInputSchema } from "./validation.js";
+import { enquiryInputSchema, vehicleInputSchema } from "./validation.js";
 
 export type ApiOptions = {
   db: Pool;
@@ -273,67 +273,6 @@ export function createApiApp(options: ApiOptions) {
       return;
     }
     res.json({ enquiry });
-  });
-
-  app.post("/api/admin/machines", adminOnly, async (req, res) => {
-    const parsed = machineInputSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: "Machine details are invalid.", details: parsed.error.flatten() });
-      return;
-    }
-    const input = parsed.data;
-    const shared = { registrationNumber: input.registrationNumber || `${input.brand}-${Date.now()}`, companyName: input.brand,
-      vehicleName: input.name, category: input.category, specifications: input.specifications, operationalHours: input.hours,
-      description: input.description, status: input.status, vehicleImages: [], brochurePdf: null, brochureFilename: null,
-      rentPerHour: null, price: null, unitsAvailable: input.unitsAvailable };
-    const created = [];
-    if (input.forRent) created.push(await createVehicleListing(options.db, "rent", { ...shared, rentPerHour: input.rentPerHour }));
-    if (input.forSale) created.push(await createVehicleListing(options.db, "sale", { ...shared, price: input.salePrice }));
-    res.status(201).json({ machine: presentVehicle(created[0]) });
-  });
-
-  app.put("/api/admin/machines/:id", adminOnly, async (req, res) => {
-    const parsed = machineInputSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: "Machine details are invalid.", details: parsed.error.flatten() });
-      return;
-    }
-    const current = await getVehicleListing(options.db, req.params.id);
-    if (!current) { res.status(404).json({ error: "Machine not found." }); return; }
-    const input = parsed.data;
-    const base = { registrationNumber: input.registrationNumber || current.registrationNumber, companyName: input.brand, vehicleName: input.name,
-      category: input.category, specifications: input.specifications, operationalHours: input.hours, description: input.description,
-      status: input.status, vehicleImages: current.vehicleImages, brochurePdf: current.brochurePdf, brochureFilename: current.brochureFilename,
-      rentPerHour: current.rentPerHour, price: current.price, unitsAvailable: input.unitsAvailable };
-    const machine = await updateVehicleListing(options.db, req.params.id, current.mode, { ...base,
-      rentPerHour: current.mode === "rent" ? input.rentPerHour : null, price: current.mode === "sale" ? input.salePrice : null });
-    if (!machine) {
-      res.status(404).json({ error: "Machine not found." });
-      return;
-    }
-    res.json({ machine });
-  });
-
-  app.patch("/api/admin/machines/:id/status", adminOnly, async (req, res) => {
-    const current = await getVehicleListing(options.db, req.params.id);
-    if (!current) {
-      res.status(404).json({ error: "Machine not found." });
-      return;
-    }
-    const parsed = machineInputSchema.safeParse({ registrationNumber: current.registrationNumber, brand: current.companyName, name: current.vehicleName,
-      category: current.category, description: current.description, specifications: current.specifications, photos: [], branch: "", year: 2024,
-      hours: current.operationalHours, condition: "used", status: req.body?.status, rentPerHour: current.rentPerHour, salePrice: current.price,
-      forRent: current.mode === "rent", forSale: current.mode === "sale" });
-    if (!parsed.success) {
-      res.status(400).json({ error: "Status must be available, maintenance, sold, or archived." });
-      return;
-    }
-    const machine = await updateVehicleListing(options.db, req.params.id, current.mode, { registrationNumber: current.registrationNumber,
-      companyName: current.companyName, vehicleName: current.vehicleName, category: current.category, specifications: current.specifications,
-      operationalHours: current.operationalHours, description: current.description, rentPerHour: current.rentPerHour, price: current.price,
-      unitsAvailable: current.unitsAvailable, vehicleImages: current.vehicleImages, brochurePdf: current.brochurePdf,
-      brochureFilename: current.brochureFilename, status: req.body.status });
-    res.json({ machine });
   });
 
   if (options.adminDistPath) {

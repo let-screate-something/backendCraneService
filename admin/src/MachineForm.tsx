@@ -2,8 +2,8 @@ import { useState, type FormEvent } from "react";
 import type { Machine, MachineDraft, VehicleUpload } from "./types";
 
 const blankMachine: MachineDraft = {
-  registrationNumber: "", brand: "", name: "", category: "Cranes", description: "", specifications: {}, photos: [], brochureUrl: null,
-  branch: "Lucknow, Uttar Pradesh", year: new Date().getFullYear(), hours: null, condition: "used", status: "available",
+  registrationNumber: "", brand: "", name: "", category: "Cranes", description: "", specifications: {},
+  hours: null, status: "available",
   rentPerHour: null, salePrice: null, forRent: true, forSale: false, unitsAvailable: 1,
 };
 
@@ -14,8 +14,8 @@ export function MachineForm({ machine, onSave, onCancel, saving, error }: {
   const [brochure, setBrochure] = useState<File | null>(null);
   const [draft, setDraft] = useState<MachineDraft>(() => machine ? {
     registrationNumber: machine.registrationNumber ?? "", brand: machine.brand, name: machine.name, category: machine.category, description: machine.description,
-    specifications: { ...machine.specifications }, photos: [...machine.photos], brochureUrl: machine.brochureUrl, branch: machine.branch, year: machine.year,
-    hours: machine.hours, condition: machine.condition, status: machine.status, rentPerHour: machine.rentPerHour,
+    specifications: { ...machine.specifications },
+    hours: machine.hours, status: machine.status, rentPerHour: machine.rentPerHour,
     salePrice: machine.salePrice, forRent: machine.forRent, forSale: machine.forSale, unitsAvailable: machine.unitsAvailable ?? 1,
   } : blankMachine);
   const set = <K extends keyof MachineDraft>(key: K, value: MachineDraft[K]) => setDraft((current) => ({ ...current, [key]: value }));

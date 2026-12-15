@@ -118,7 +118,7 @@ export function App() {
   const visibleMachines = useMemo(() => machines.filter((machine) => {
     const matchesMode = filter === "all" || (filter === "rent" ? machine.forRent : machine.forSale);
     const q = search.trim().toLowerCase();
-    const matchesSearch = !q || `${machine.name} ${machine.brand} ${machine.category} ${machine.branch}`.toLowerCase().includes(q);
+    const matchesSearch = !q || `${machine.name} ${machine.brand} ${machine.category}`.toLowerCase().includes(q);
     return matchesMode && matchesSearch;
   }), [machines, filter, search]);
   const visibleEnquiries = useMemo(() => enquiries.filter((enquiry) => {
@@ -150,16 +150,10 @@ export function App() {
   if (loading) return <div className="loading-screen"><img className="loading-mark" src={adminLogo} alt="" /><p>Loading fleet workspace…</p></div>;
   if (!email) return <Login onLogin={login} serverAvailable={serverAvailable} />;
 
-  const available = machines.filter((machine) => machine.status === "available").length;
-  const rentals = machines.filter((machine) => machine.forRent).length;
-  const sales = machines.filter((machine) => machine.forSale).length;
-
   return <div className="admin-shell">
     <aside className="sidebar"><div className="login-brand"><img className="brand-mark" src={adminLogo} alt="" /><span>Anika <b>Enterprises</b><small>ADMIN CONSOLE</small></span></div><div className="side-section-label">WORKSPACE</div><button className={`side-link ${activeView === "fleet" ? "active" : ""}`} onClick={() => setActiveView("fleet")}><span className="side-icon">▦</span> Fleet</button><button className={`side-link ${activeView === "enquiries" ? "active" : ""}`} onClick={() => setActiveView("enquiries")}><span className="side-icon">✉</span> Enquiries <span className="nav-count">{enquiries.filter((item) => item.status === "live").length}</span></button><div className="sidebar-bottom"><span className="sidebar-avatar">{email.slice(0, 1).toUpperCase()}</span><div className="sidebar-user"><b>Administrator</b><small>{email}</small></div><button className="logout-link" onClick={logout} aria-label="Sign out">↗</button></div></aside>
     <main className="admin-main"><header className="topbar"><div><p className="eyebrow">Anika Enterprises / Admin</p><h1>{activeView === "fleet" ? "Fleet overview" : "Customer enquiries"}</h1></div>{activeView === "fleet" && <button className="button button-primary add-machine" onClick={() => { setFormError(""); setEditing(null); }}>＋ Add machine</button>}</header>
       {activeView === "fleet" ? <>
-      <section className="welcome-row"><div><h2>Equipment, at a glance.</h2><p>Manage the machines available for rent and sale.</p></div><span className="today-pill"><i /> Local inventory</span></section>
-      <section className="stats-grid" aria-label="Fleet summary"><article className="stat-card"><span>Total machines</span><strong>{machines.length}</strong><small>Units in the inventory</small></article><article className="stat-card"><span>Available</span><strong>{available}</strong><small>Ready to be listed</small></article><article className="stat-card"><span>For rent</span><strong>{rentals}</strong><small>Rental listings</small></article><article className="stat-card"><span>For sale</span><strong>{sales}</strong><small>Dealership listings</small></article></section>
       <section className="fleet-panel"><div className="fleet-panel-head"><div><p className="eyebrow">Inventory</p><h2>Machines <span>{visibleMachines.length}</span></h2></div><label className="admin-search"><span>⌕</span><input aria-label="Search inventory" placeholder="Search equipment" value={search} onChange={(e) => setSearch(e.target.value)} /></label></div>
         <div className="fleet-toolbar"><div className="admin-tabs" role="tablist" aria-label="Listing type">{(["all", "rent", "sale"] as const).map((item) => <button key={item} role="tab" aria-selected={filter === item} className={filter === item ? "selected" : ""} onClick={() => setFilter(item)}>{item === "all" ? "All vehicles" : item === "rent" ? "For rent" : "For sale"}</button>)}</div><span className="sample-note">Live database</span></div>
         <div className="table-scroll"><table><thead><tr><th>Vehicle</th><th>Listing</th><th>Registration</th><th>Price</th><th>Status</th><th><span className="sr-only">Edit</span></th></tr></thead><tbody>

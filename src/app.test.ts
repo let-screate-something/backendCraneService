@@ -111,23 +111,6 @@ describe("inventory and admin API", () => {
     expect(remaining.rowCount).toBe(0);
   });
 
-  it("accepts canonical vehicle edits with uploaded photo URLs in the admin draft", async () => {
-    const listing=(await request(app).get("/api/machines?mode=rent").expect(200)).body.machines[0] as {
-      id:string;registrationNumber:string;brand:string;name:string;category:string;description:string;specifications:Record<string,string>;
-      photos:string[];hours:number|null;status:string;rentPerHour:number|null;
-    };
-    const client=request.agent(app);
-    await client.post("/api/admin/login").send({email:"admin@example.test",password:"correct-local-password"}).expect(200);
-    await client.put(`/api/admin/machines/${listing.id}`).send({registrationNumber:listing.registrationNumber,brand:listing.brand,name:listing.name,
-      category:listing.category,description:listing.description,specifications:listing.specifications,
-      photos:[`/api/vehicles/${listing.id}/images/0?mode=rent`],branch:"",year:2024,
-      hours:listing.hours,condition:"used",status:listing.status,rentPerHour:listing.rentPerHour,salePrice:null,forRent:true,forSale:false,
-      unitsAvailable:1}).expect(200);
-    const image=Buffer.from([137,80,78,71,13,10,26,10]);
-    const uploaded=await client.post(`/api/admin/vehicles/${listing.id}/files`).send({files:[{kind:"image",name:"updated.png",mimeType:"image/png",dataBase64:image.toString("base64")}] }).expect(201);
-    await request(app).get(uploaded.body.files[0].url).expect(200).expect("Content-Type","image/png");
-  });
-
   it("updates vehicle details and image through the canonical admin endpoint", async () => {
     const listing=(await request(app).get("/api/machines?mode=sale").expect(200)).body.machines[0] as {
       id:string;registrationNumber:string;brand:string;name:string;category:string;description:string;specifications:Record<string,string>;
