@@ -4,7 +4,9 @@ services:
     runtime: node
     plan: free
     rootDir: .
-    buildCommand: npm ci && npm run build
+    # TypeScript, Vite, and React type declarations are devDependencies needed at build time.
+    # Render sets NODE_ENV=production, so explicitly include them during the build install.
+    buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /health
     envVars:
