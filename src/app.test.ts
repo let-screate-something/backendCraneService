@@ -25,7 +25,8 @@ describe("inventory and admin API", () => {
     const vehicle = vehicles.body.machines[0] as { id: string };
     const listing = await request(app).get(`/api/vehicles/${vehicle.id}?mode=sale`).expect(200);
     expect(listing.body.vehicle.photos).toEqual(["/api/default-vehicle-image"]);
-    const image = await request(app).get(listing.body.vehicle.photos[0]).expect(200).expect("Content-Type", /image\/jpeg/);
+    const image = await request(app).get(listing.body.vehicle.photos[0]).expect(200).expect("Content-Type", /image\/jpeg/)
+      .expect("Cross-Origin-Resource-Policy", "cross-origin");
     expect(image.body.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
   });
 
@@ -143,7 +144,7 @@ describe("inventory and admin API", () => {
       specifications:listing.specifications,operationalHours:listing.hours,status:listing.status,rentPerHour:null,price:listing.salePrice,
       unitsAvailable:listing.unitsAvailable,vehicleImagesBase64:[replacement.toString("base64")] }).expect(200);
     const photoUrl=updated.body.vehicle.photos[0] as string;
-    await request(app).get(photoUrl).expect(200).expect("Content-Type","image/png");
+    await request(app).get(photoUrl).expect(200).expect("Content-Type","image/png").expect("Cross-Origin-Resource-Policy","cross-origin");
   });
 
   it("keeps an uploaded photo when an admin saves vehicle details without selecting a replacement", async () => {

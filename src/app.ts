@@ -34,7 +34,8 @@ export function createApiApp(options: ApiOptions) {
     : readFile(options.defaultVehicleImagePath ?? join(process.cwd(), "assets", "default-vehicle.jpeg"));
 
   app.disable("x-powered-by");
-  app.use(helmet());
+  // Public vehicle photos are served by Render and embedded by the Vercel site.
+  app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
   const allowedOrigins = new Set([options.adminOrigin, options.legacyAdminOrigin, options.publicOrigin, ...(options.production ? [] : ["http://localhost:5173"])]
     .filter((origin): origin is string => Boolean(origin)));
   app.use(cors({ origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)), credentials: true }));
