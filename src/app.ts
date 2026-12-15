@@ -19,6 +19,7 @@ export type ApiOptions = {
   legacyAdminOrigin?: string;
   publicOrigin?: string;
   adminDistPath?: string;
+  defaultVehicleImagePath?: string;
   production?: boolean;
 };
 
@@ -61,12 +62,20 @@ export function createApiApp(options: ApiOptions) {
   });
 
   app.get("/health", (_req, res) => res.json({ status: "ok" }));
+  app.get("/api/default-vehicle-image", (_req, res, next) => {
+    res.set("Cache-Control", "public, max-age=86400").sendFile(
+      options.defaultVehicleImagePath ?? join(process.cwd(), "assets", "default-vehicle.jpeg"),
+      (error) => { if (error) next(error); },
+    );
+  });
 
   const presentVehicle = (vehicle: Awaited<ReturnType<typeof getVehicleListing>>) => vehicle && ({
     ...vehicle,
     vehicleImages: undefined,
     brochurePdf: undefined,
-    photos: vehicle.vehicleImages.map((_image, index) => `/api/vehicles/${vehicle.id}/images/${index}?mode=${vehicle.mode}`),
+    photos: vehicle.vehicleImages.length
+      ? vehicle.vehicleImages.map((_image, index) => `/api/vehicles/${vehicle.id}/images/${index}?mode=${vehicle.mode}`)
+      : ["/api/default-vehicle-image"],
     brochureUrl: vehicle.brochurePdf ? `/api/vehicles/${vehicle.id}/brochure?mode=${vehicle.mode}` : null,
     modelId: vehicle.id, brand: vehicle.companyName, name: vehicle.vehicleName ?? vehicle.registrationNumber,
     branch: "", year: new Date(vehicle.createdAt).getFullYear(), hours: vehicle.operationalHours, condition: "used",
@@ -110,6 +119,8 @@ export function createApiApp(options: ApiOptions) {
     const parsed = vehicleInputSchema.safeParse(req.body);
     if (!parsed.success) { res.status(400).json({ error: "Vehicle details are invalid.", details: parsed.error.flatten() }); return; }
     const input = parsed.data;
+    const existing = id ? await getVehicleListing(options.db, id, mode) : null;
+    if (id && !existing) { res.status(404).json({ error: "Vehicle not found." }); return; }
     const images = (input.vehicleImagesBase64 ?? []).map((value) => Buffer.from(value, "base64"));
     if (images.some((image) => !image.length || image.length > 5 * 1024 * 1024)) { res.status(413).json({ error: "Each image must be under 5 MB." }); return; }
     const brochure = input.brochureBase64 ? Buffer.from(input.brochureBase64, "base64") : undefined;
@@ -118,7 +129,9 @@ export function createApiApp(options: ApiOptions) {
       category: input.category, specifications: input.specifications, operationalHours: input.operationalHours, description: input.description,
       rentPerHour: mode === "rent" ? input.rentPerHour ?? null : null, price: mode === "sale" ? input.price ?? null : null,
       unitsAvailable: mode === "sale" ? input.unitsAvailable ?? 1 : null, status: input.status,
-      vehicleImages: images, brochurePdf: brochure ?? null, brochureFilename: input.brochureFilename ?? null };
+      vehicleImages: images.length ? images : existing?.vehicleImages ?? [],
+      brochurePdf: brochure ?? existing?.brochurePdf ?? null,
+      brochureFilename: input.brochureFilename ?? existing?.brochureFilename ?? null };
     const vehicle = id ? await updateVehicleListing(options.db, id, mode, data) : await createVehicleListing(options.db, mode, data);
     if (!vehicle) { res.status(404).json({ error: "Vehicle not found." }); return; }
     if (id && (images.length || brochure)) {

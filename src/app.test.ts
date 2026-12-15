@@ -18,6 +18,15 @@ describe("inventory and admin API", () => {
     expect(response.body.machines.every((machine: { forRent: boolean; status: string }) => machine.forRent && machine.status === "available")).toBe(true);
   });
 
+  it("serves the bundled AE image for a vehicle with no uploaded photos", async () => {
+    const vehicles = await request(app).get("/api/machines?mode=sale").expect(200);
+    const vehicle = vehicles.body.machines[0] as { id: string };
+    const listing = await request(app).get(`/api/vehicles/${vehicle.id}?mode=sale`).expect(200);
+    expect(listing.body.vehicle.photos).toEqual(["/api/default-vehicle-image"]);
+    const image = await request(app).get(listing.body.vehicle.photos[0]).expect(200).expect("Content-Type", /image\/jpeg/);
+    expect(image.body.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
+  });
+
   it("protects admin inventory and supports sign-in, edit access, and sign-out", async () => {
     await request(app).get("/api/admin/machines").expect(401);
     const client = request.agent(app);
@@ -133,6 +142,27 @@ describe("inventory and admin API", () => {
       unitsAvailable:listing.unitsAvailable,vehicleImagesBase64:[replacement.toString("base64")] }).expect(200);
     const photoUrl=updated.body.vehicle.photos[0] as string;
     await request(app).get(photoUrl).expect(200).expect("Content-Type","image/png");
+  });
+
+  it("keeps an uploaded photo when an admin saves vehicle details without selecting a replacement", async () => {
+    const photo = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+    const vehicle = await createVehicleListing(db, "sale", {
+      registrationNumber: "KEEP-PHOTO-01", companyName: "Test Make", vehicleName: "Keep Photo Crane",
+      category: "Cranes", specifications: {}, operationalHours: null, description: "Photo retention test",
+      rentPerHour: null, price: 500000, unitsAvailable: 1, status: "available", vehicleImages: [photo],
+      brochurePdf: null, brochureFilename: null,
+    });
+    const token = createSessionToken("admin@example.test", "test-secret-that-is-long-enough");
+    await request(app).put(`/api/admin/vehicles/${vehicle.id}?mode=sale`).set("Cookie", `anika_admin_session=${token}`).send({
+      registrationNumber: vehicle.registrationNumber, companyName: vehicle.companyName, vehicleName: vehicle.vehicleName,
+      category: vehicle.category, specifications: vehicle.specifications, operationalHours: vehicle.operationalHours,
+      description: vehicle.description, rentPerHour: null, price: vehicle.price, unitsAvailable: vehicle.unitsAvailable,
+      status: vehicle.status,
+    }).expect(200);
+
+    const updated = await request(app).get(`/api/vehicles/${vehicle.id}?mode=sale`).expect(200);
+    const downloaded = await request(app).get(updated.body.vehicle.photos[0]).expect(200);
+    expect(downloaded.body).toEqual(photo);
   });
 
   it("blocks deleting vehicles that have rental history", async () => {
