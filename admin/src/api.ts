@@ -6,7 +6,12 @@ const apiBaseUrl = (import.meta.env.VITE_COLOCATED_ADMIN === "true"
   : import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? "https://anikaenterprices.onrender.com" : "")).replace(/\/$/, "");
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${apiBaseUrl}${path}`, { ...init, credentials: "include", headers: { "Content-Type": "application/json", ...init?.headers } });
+  let response: Response;
+  try {
+    response = await fetch(`${apiBaseUrl}${path}`, { ...init, credentials: "include", headers: { "Content-Type": "application/json", ...init?.headers } });
+  } catch {
+    throw new Error("Could not reach the API server. Start the combined backend server, then open Admin at http://localhost:4000/admin.");
+  }
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { error?: string; details?: { fieldErrors?: Record<string, string[]> } };
     const fieldError = Object.values(body.details?.fieldErrors ?? {}).flat().filter(Boolean).join(" ");
@@ -48,6 +53,7 @@ async function saveVehicle(path: string, machine: MachineDraft, files: VehicleUp
 }
 
 export const api = {
+  health: () => request<{ status: string }>("/health"),
   me: () => request<{ email: string }>("/api/admin/me"),
   login: (email: string, password: string) => request<{ email: string }>("/api/admin/login", { method: "POST", body: JSON.stringify({ email, password }) }),
   logout: () => request<void>("/api/admin/logout", { method: "POST" }),

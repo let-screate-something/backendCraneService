@@ -5,8 +5,9 @@ import type { Enquiry, Machine, MachineDraft, VehicleUpload } from "./types";
 
 type ViewFilter = "all" | "rent" | "sale";
 const money = (value: number | null) => value === null ? "On request" : `₹${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(value)}`;
+const adminLogo = `${import.meta.env.BASE_URL}anika-logo.svg`;
 
-function Login({ onLogin }: { onLogin: (email: string, password: string) => Promise<void> }) {
+function Login({ onLogin, serverAvailable }: { onLogin: (email: string, password: string) => Promise<void>; serverAvailable: boolean | null }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -18,7 +19,7 @@ function Login({ onLogin }: { onLogin: (email: string, password: string) => Prom
     finally { setBusy(false); }
   }
 
-  return <main className="login-shell"><section className="login-card"><div className="login-brand"><img className="brand-mark" src="/images/anika-logo.svg" alt="" /><span>Anika <b>Enterprises</b><small>ADMINISTRATION</small></span></div><p className="eyebrow">Secure sign in</p><h1>Welcome back.</h1><p className="login-intro">Sign in to manage the equipment fleet.</p><form onSubmit={submit} className="login-form"><label>Email address<input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label><label>Password<input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button-primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}<span>→</span></button></form><small className="login-footnote">Admin access is configured in the API environment.</small></section><aside className="login-aside"><div><p className="eyebrow">Fleet control</p><h2>The machines<br />behind every<br /><em>big move.</em></h2><p>Manage availability, pricing and equipment details from one place.</p></div><span className="login-graphic">AE</span></aside></main>;
+  return <main className="login-shell"><section className="login-card"><div className="login-brand"><img className="brand-mark" src={adminLogo} alt="" /><span>Anika <b>Enterprises</b><small>ADMINISTRATION</small></span></div><p className="eyebrow">Secure sign in</p><h1>Welcome back.</h1><p className="login-intro">Sign in to manage the equipment fleet.</p><p className={`server-status${serverAvailable === false ? " offline" : ""}`} role="status">{serverAvailable === null ? "Checking backend server…" : serverAvailable ? "Backend server connected." : "Backend server not reachable. Start the backend server before signing in."}</p><form onSubmit={submit} className="login-form"><label>Email address<input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label><label>Password<input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button-primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}<span>→</span></button></form><small className="login-footnote">Admin access is configured in the API environment.</small></section><aside className="login-aside"><div><p className="eyebrow">Fleet control</p><h2>The machines<br />behind every<br /><em>big move.</em></h2><p>Manage availability, pricing and equipment details from one place.</p></div><span className="login-graphic">AE</span></aside></main>;
 }
 
 export function App() {
@@ -27,6 +28,7 @@ export function App() {
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [activeView, setActiveView] = useState<"fleet" | "enquiries">("fleet");
   const [loading, setLoading] = useState(true);
+  const [serverAvailable, setServerAvailable] = useState<boolean | null>(null);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<ViewFilter>("all");
   const [editing, setEditing] = useState<Machine | null | undefined>(undefined);
@@ -51,11 +53,16 @@ export function App() {
 
   useEffect(() => {
     let active = true;
-    api.me().then((user) => {
+    api.health().then(async () => {
       if (!active) return;
-      setEmail(user.email);
-      return Promise.all([loadMachines(), loadEnquiries()]);
-    }).catch(() => undefined).finally(() => { if (active) setLoading(false); });
+      setServerAvailable(true);
+      try {
+        const user = await api.me();
+        if (!active) return;
+        setEmail(user.email);
+        await Promise.all([loadMachines(), loadEnquiries()]);
+      } catch { /* A reachable API can correctly return 401 when signed out. */ }
+    }).catch(() => { if (active) setServerAvailable(false); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [loadEnquiries, loadMachines]);
 
@@ -140,15 +147,15 @@ export function App() {
     setMessageTarget(null);
   }
 
-  if (loading) return <div className="loading-screen"><img className="loading-mark" src="/images/anika-logo.svg" alt="" /><p>Loading fleet workspace…</p></div>;
-  if (!email) return <Login onLogin={login} />;
+  if (loading) return <div className="loading-screen"><img className="loading-mark" src={adminLogo} alt="" /><p>Loading fleet workspace…</p></div>;
+  if (!email) return <Login onLogin={login} serverAvailable={serverAvailable} />;
 
   const available = machines.filter((machine) => machine.status === "available").length;
   const rentals = machines.filter((machine) => machine.forRent).length;
   const sales = machines.filter((machine) => machine.forSale).length;
 
   return <div className="admin-shell">
-    <aside className="sidebar"><div className="login-brand"><img className="brand-mark" src="/images/anika-logo.svg" alt="" /><span>Anika <b>Enterprises</b><small>ADMIN CONSOLE</small></span></div><div className="side-section-label">WORKSPACE</div><button className={`side-link ${activeView === "fleet" ? "active" : ""}`} onClick={() => setActiveView("fleet")}><span className="side-icon">▦</span> Fleet</button><button className={`side-link ${activeView === "enquiries" ? "active" : ""}`} onClick={() => setActiveView("enquiries")}><span className="side-icon">✉</span> Enquiries <span className="nav-count">{enquiries.filter((item) => item.status === "live").length}</span></button><div className="sidebar-bottom"><span className="sidebar-avatar">{email.slice(0, 1).toUpperCase()}</span><div className="sidebar-user"><b>Administrator</b><small>{email}</small></div><button className="logout-link" onClick={logout} aria-label="Sign out">↗</button></div></aside>
+    <aside className="sidebar"><div className="login-brand"><img className="brand-mark" src={adminLogo} alt="" /><span>Anika <b>Enterprises</b><small>ADMIN CONSOLE</small></span></div><div className="side-section-label">WORKSPACE</div><button className={`side-link ${activeView === "fleet" ? "active" : ""}`} onClick={() => setActiveView("fleet")}><span className="side-icon">▦</span> Fleet</button><button className={`side-link ${activeView === "enquiries" ? "active" : ""}`} onClick={() => setActiveView("enquiries")}><span className="side-icon">✉</span> Enquiries <span className="nav-count">{enquiries.filter((item) => item.status === "live").length}</span></button><div className="sidebar-bottom"><span className="sidebar-avatar">{email.slice(0, 1).toUpperCase()}</span><div className="sidebar-user"><b>Administrator</b><small>{email}</small></div><button className="logout-link" onClick={logout} aria-label="Sign out">↗</button></div></aside>
     <main className="admin-main"><header className="topbar"><div><p className="eyebrow">Anika Enterprises / Admin</p><h1>{activeView === "fleet" ? "Fleet overview" : "Customer enquiries"}</h1></div>{activeView === "fleet" && <button className="button button-primary add-machine" onClick={() => { setFormError(""); setEditing(null); }}>＋ Add machine</button>}</header>
       {activeView === "fleet" ? <>
       <section className="welcome-row"><div><h2>Equipment, at a glance.</h2><p>Manage the machines available for rent and sale.</p></div><span className="today-pill"><i /> Local inventory</span></section>

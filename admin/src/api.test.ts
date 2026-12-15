@@ -8,6 +8,20 @@ afterEach(() => vi.unstubAllGlobals());
 const jsonResponse = (body: unknown) => ({ ok: true, status: 200, json: async () => body }) as Response;
 
 describe("canonical vehicle save requests", () => {
+  it("checks whether the backend is available without an admin session", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ status: "ok" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(api.health()).resolves.toEqual({ status: "ok" });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/health");
+  });
+
+  it("shows a direct message when the API cannot be reached", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+
+    await expect(api.health()).rejects.toThrow("Could not reach the API server.");
+  });
+
   it("updates a rental listing and sends its replacement image with the vehicle fields", async () => {
     const fetchMock=vi.fn().mockResolvedValue(jsonResponse({vehicle:{id:"rental-1"}}));
     vi.stubGlobal("fetch",fetchMock);

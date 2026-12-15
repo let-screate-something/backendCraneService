@@ -36,3 +36,5 @@
 .sidebar .brand-mark { width: 38px; height: 38px; }
 .loading-mark { width: 52px; height: 52px; }
 .login-brand { gap: 12px; }
+
+.server-status{margin:-17px 0 18px;font-size:11px;color:var(--green)}.server-status.offline{color:#a33f37}

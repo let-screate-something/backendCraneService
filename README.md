@@ -8,18 +8,19 @@ Use Node.js 22.12 or newer. From this directory:
 
 ```powershell
 npm ci
-Copy-Item .env.example .env
 ```
 
-Set `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and a unique `SESSION_SECRET` of at least 32 characters in `.env`. The API uses PostgreSQL. Never commit `.env`.
+If `.env` does not exist yet, create it with `Copy-Item .env.example .env`. Set `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and a unique `SESSION_SECRET` of at least 32 characters in `.env`. The API uses PostgreSQL. Never commit `.env`.
 
-Run the API and Admin together from one terminal:
+To run the API and built Admin together on one server (recommended for local verification):
 
 ```powershell
-npm run dev
+npm run dev:combined
 ```
 
-The API runs at `http://localhost:4000`; the Admin development server runs separately with `npm run dev --workspace anika-admin` at `http://localhost:5173` and proxies API calls to port 4000. For the production-style combined service, run `npm run build` followed by `npm start`; the Admin is then available at `http://localhost:4000/admin`.
+Open the Admin at `http://localhost:4000/admin`; the API health check is `http://localhost:4000/health`. `dev:combined` builds the Admin once and starts the API with file watching. If you are actively changing Admin UI code and want Vite hot reload, run `npm run dev` for the API and `npm run dev --workspace anika-admin` in another terminal; the Admin dev server is then at `http://localhost:5173`.
+
+The local API initializes and migrates the configured database and adds the illustrative sample listings in development. Check that `DATABASE_URL` in `.env` points to a database you intend to use for local testing before starting it. To run the combined production build, use `npm run build` followed by `npm start`.
 
 ## Checks
 
