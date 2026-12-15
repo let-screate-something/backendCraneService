@@ -68,6 +68,22 @@ export async function initializeDatabase(db: Pool): Promise<void> {
   `);
 }
 
+/** Fill empty photo arrays with the bundled logo while preserving any uploaded photos. */
+export async function fillVehicleImageDefaults(db: Pool, defaultImage: Buffer): Promise<{ rentals: number; sales: number }> {
+  const imageHex = defaultImage.toString("hex");
+  return transaction(db, async (client) => {
+    const rentals = await client.query(
+      "UPDATE rental_vehicles SET vehicle_images=ARRAY[decode($1,'hex')] WHERE vehicle_images='{}'::bytea[]",
+      [imageHex],
+    );
+    const sales = await client.query(
+      "UPDATE sale_vehicles SET vehicle_images=ARRAY[decode($1,'hex')] WHERE vehicle_images='{}'::bytea[]",
+      [imageHex],
+    );
+    return { rentals: rentals.rowCount ?? 0, sales: sales.rowCount ?? 0 };
+  });
+}
+
 /** Copy legacy listings forward without deleting or modifying their source rows. */
 export async function migrateLegacyInventory(db: Pool): Promise<{ rentals: number; sales: number }> {
   const legacy = await db.query("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_name='machine_units'");

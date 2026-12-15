@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import request from "supertest";
 import { createApiApp } from "./app.js";
 import { createVehicleListing, initializeDatabase, seedDatabase } from "./database.js";
@@ -25,6 +27,23 @@ describe("inventory and admin API", () => {
     expect(listing.body.vehicle.photos).toEqual(["/api/default-vehicle-image"]);
     const image = await request(app).get(listing.body.vehicle.photos[0]).expect(200).expect("Content-Type", /image\/jpeg/);
     expect(image.body.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
+  });
+
+  it("stores the default AE logo in a new listing when no photo is uploaded", async () => {
+    const client = request.agent(app);
+    await client.post("/api/admin/login").send({ email: "admin@example.test", password: "correct-local-password" }).expect(200);
+    const created = await client.post("/api/admin/vehicles?mode=rent").send({
+      registrationNumber: "DEFAULT-LOGO-1", companyName: "Test Make", vehicleName: "Logo Crane",
+      category: "Cranes", specifications: { capacity: "25 tonnes" }, description: "Default image test",
+      rentPerHour: 1000, status: "available",
+    }).expect(201);
+    const vehicleId = created.body.vehicle.id as string;
+    const stored = await db.query<{ vehicle_images: Buffer[] }>("SELECT vehicle_images FROM rental_vehicles WHERE id=$1", [vehicleId]);
+    const defaultLogo = await readFile(resolve(process.cwd(), "assets", "default-vehicle.jpeg"));
+    expect(stored.rows[0].vehicle_images[0]).toEqual(defaultLogo);
+    const photo = await request(app).get(created.body.vehicle.photos[0]).expect(200).expect("Content-Type", /image\/jpeg/);
+    expect(photo.body).toEqual(defaultLogo);
+    await db.query("DELETE FROM rental_vehicles WHERE id=$1", [vehicleId]);
   });
 
   it("protects admin inventory and supports sign-in, edit access, and sign-out", async () => {

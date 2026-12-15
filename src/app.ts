@@ -6,6 +6,7 @@ import { rateLimit } from "express-rate-limit";
 import type { Pool } from "pg";
 import { ZodError } from "zod";
 import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import { clearSession, issueSession, requireAdmin, safeEqual } from "./auth.js";
 import { createCanonicalEnquiry, createVehicleListing, deleteLinkedVehicleListings, getVehicleListing, listCanonicalEnquiries, listVehicleListings, updateCanonicalEnquiryStatus, updateVehicleListing } from "./database.js";
 import { enquiryInputSchema, vehicleInputSchema } from "./validation.js";
@@ -20,6 +21,7 @@ export type ApiOptions = {
   publicOrigin?: string;
   adminDistPath?: string;
   defaultVehicleImagePath?: string;
+  defaultVehicleImage?: Buffer;
   production?: boolean;
 };
 
@@ -27,6 +29,9 @@ export function createApiApp(options: ApiOptions) {
   const app = express();
   const adminOnly = requireAdmin(options.sessionSecret, options.adminEmail);
   const secure = options.production ?? false;
+  const getDefaultVehicleImage = () => options.defaultVehicleImage
+    ? Promise.resolve(options.defaultVehicleImage)
+    : readFile(options.defaultVehicleImagePath ?? join(process.cwd(), "assets", "default-vehicle.jpeg"));
 
   app.disable("x-powered-by");
   app.use(helmet());
@@ -129,7 +134,7 @@ export function createApiApp(options: ApiOptions) {
       category: input.category, specifications: input.specifications, operationalHours: input.operationalHours, description: input.description,
       rentPerHour: mode === "rent" ? input.rentPerHour ?? null : null, price: mode === "sale" ? input.price ?? null : null,
       unitsAvailable: mode === "sale" ? input.unitsAvailable ?? 1 : null, status: input.status,
-      vehicleImages: images.length ? images : existing?.vehicleImages ?? [],
+      vehicleImages: images.length ? images : existing?.vehicleImages.length ? existing.vehicleImages : [await getDefaultVehicleImage()],
       brochurePdf: brochure ?? existing?.brochurePdf ?? null,
       brochureFilename: input.brochureFilename ?? existing?.brochureFilename ?? null };
     const vehicle = id ? await updateVehicleListing(options.db, id, mode, data) : await createVehicleListing(options.db, mode, data);
@@ -200,7 +205,7 @@ export function createApiApp(options: ApiOptions) {
     const mediaInput = { registrationNumber: existing.registrationNumber,
       companyName: existing.companyName, vehicleName: existing.vehicleName, category: existing.category, specifications: existing.specifications,
       operationalHours: existing.operationalHours, description: existing.description, rentPerHour: existing.rentPerHour, price: existing.price,
-      unitsAvailable: existing.unitsAvailable, vehicleImages: imageBuffers.length ? imageBuffers : existing.vehicleImages,
+      unitsAvailable: existing.unitsAvailable, vehicleImages: imageBuffers.length ? imageBuffers : existing.vehicleImages.length ? existing.vehicleImages : [await getDefaultVehicleImage()],
       brochurePdf: brochureFile?.data ?? existing.brochurePdf, brochureFilename: brochureFile?.originalName ?? existing.brochureFilename,
       status: existing.status };
     await updateVehicleListing(options.db, existing.id, existing.mode, mediaInput);

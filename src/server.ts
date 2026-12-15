@@ -1,8 +1,9 @@
 import "dotenv/config";
 import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { Pool } from "pg";
 import { resolve } from "node:path";
-import { initializeDatabase, migrateLegacyInventory, seedDatabase } from "./database.js";
+import { fillVehicleImageDefaults, initializeDatabase, migrateLegacyInventory, seedDatabase } from "./database.js";
 import { createApiApp } from "./app.js";
 
 const adminEmail = process.env.ADMIN_EMAIL;
@@ -25,16 +26,24 @@ const db = new Pool({ connectionString: databaseUrl, max: 5, idleTimeoutMillis: 
 const port = Number(process.env.PORT ?? 4000);
 const adminDistCandidates = [resolve(process.cwd(), "admin/dist"), resolve(process.cwd(), "backend/admin/dist")];
 const adminDistPath = adminDistCandidates.find(existsSync) ?? adminDistCandidates[1];
+const defaultVehicleImagePath = resolve(process.cwd(), "assets", "default-vehicle.jpeg");
 
 async function start(): Promise<void> {
   await initializeDatabase(db);
   await migrateLegacyInventory(db);
   if (process.env.NODE_ENV !== "production" || process.env.SEED_SAMPLE_DATA === "true") await seedDatabase(db);
+  const defaultVehicleImage = await readFile(defaultVehicleImagePath);
+  const imageDefaults = await fillVehicleImageDefaults(db, defaultVehicleImage);
+  if (imageDefaults.rentals || imageDefaults.sales) {
+    console.log(`Added default AE logo to ${imageDefaults.rentals} rental and ${imageDefaults.sales} sale vehicle records.`);
+  }
   const app = createApiApp({ db, adminEmail: configuredAdminEmail, adminPassword: configuredAdminPassword,
     sessionSecret: configuredSessionSecret,
     adminOrigin: process.env.ADMIN_ORIGIN, legacyAdminOrigin: process.env.LEGACY_ADMIN_ORIGIN,
     publicOrigin: process.env.PUBLIC_ORIGIN,
     adminDistPath,
+    defaultVehicleImagePath,
+    defaultVehicleImage,
     production: process.env.NODE_ENV === "production" });
   const server = app.listen(port, () => console.log(`Anika API listening on port ${port}`));
   for (const signal of ["SIGINT", "SIGTERM"] as const) {

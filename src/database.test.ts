@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createCanonicalEnquiry, createVehicleListing, initializeDatabase, listCanonicalEnquiries, listVehicleListings, migrateLegacyInventory, seedDatabase, updateVehicleListing } from "./database.js";
+import { createCanonicalEnquiry, createVehicleListing, fillVehicleImageDefaults, initializeDatabase, listCanonicalEnquiries, listVehicleListings, migrateLegacyInventory, seedDatabase, updateVehicleListing } from "./database.js";
 import { createTestPool } from "./test-db.js";
 
 const db = createTestPool();
@@ -30,6 +30,22 @@ describe("approved PostgreSQL schema", () => {
     expect(result.rows[0].vehicle_images[0]).toEqual(Buffer.from([0xff,0xd8,0xff]));
     expect(result.rows[0].brochure_pdf.toString()).toBe("%PDF-test");
     expect(result.rows[0].brochure_filename).toBe("test.pdf");
+  });
+
+  it("fills empty rental and sale photo arrays with the logo without replacing uploaded images", async () => {
+    const uploadedPhoto = Buffer.from([0x11, 0x22, 0x33]);
+    const existingPhotoVehicle = await createVehicleListing(db, "sale", {
+      registrationNumber: "PRESERVE-PHOTO-1", companyName: "Test Make", vehicleName: "Photo Crane",
+      category: "Cranes", specifications: {}, operationalHours: null, description: "Preserve uploaded photo",
+      rentPerHour: null, price: 1, unitsAvailable: 1, status: "available", vehicleImages: [uploadedPhoto],
+      brochurePdf: null, brochureFilename: null,
+    });
+    const logo = Buffer.from([0xff, 0xd8, 0xff, 0x01]);
+
+    expect(await fillVehicleImageDefaults(db, logo)).toEqual({ rentals: 5, sales: 5 });
+    const stored = await db.query<{vehicle_images:Buffer[]}>("SELECT vehicle_images FROM sale_vehicles WHERE id=$1", [existingPhotoVehicle.id]);
+    expect(stored.rows[0].vehicle_images[0]).toEqual(uploadedPhoto);
+    expect(await fillVehicleImageDefaults(db, logo)).toEqual({ rentals: 0, sales: 0 });
   });
 
   it("updates listing details without replacing stored files", async () => {
