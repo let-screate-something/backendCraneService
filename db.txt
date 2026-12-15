@@ -1,0 +1,126 @@
+# Anika Enterprises — approved database design
+
+This approved design uses six application tables. Vehicle images and brochure PDFs are stored as PostgreSQL binary data in the vehicle rows. If legacy inventory tables exist, the API copies their listings into the approved vehicle tables without deleting the legacy records.
+
+## 1. `rental_vehicles`
+
+One record represents a rental vehicle listing.
+
+| Column | Type | Purpose |
+| --- | --- | --- |
+| `id` | UUID primary key | Automatically generated vehicle identifier |
+| `registration_number` | TEXT UNIQUE NOT NULL | Human-facing internal vehicle identifier |
+| `company_name` | TEXT NOT NULL | Manufacturer/company |
+| `vehicle_name` | TEXT | Optional readable name for listings |
+| `category` | TEXT | Optional filter category, such as crane, truck, or trailer |
+| `specifications` | JSONB NOT NULL DEFAULT `{}` | Flexible vehicle specifications |
+| `vehicle_images` | BYTEA[]  | uploaded image only one image per vehical |
+| `brochure_pdf` | BYTEA | Uploaded brochure PDF bytes |
+| `operational_hours` | INT | Optional meter reading |
+| `description` | TEXT NOT NULL DEFAULT `''` | Listing description |
+| `rent_per_hour` | NUMERIC(14,2) | Hourly rent; NULL means contact for a quote |
+| `status` | TEXT NOT NULL DEFAULT `'available'` | Availability/maintenance/archive state |
+| `created_at` | TIMESTAMPTZ NOT NULL DEFAULT NOW() | Creation time |
+| `updated_at` | TIMESTAMPTZ NOT NULL DEFAULT NOW() | Last update time |
+
+## 2. `sale_vehicles`
+
+One record represents a sale listing and its available quantity. Rental-only fields are not placed here.
+
+| Column | Type | Purpose |
+| --- | --- | --- |
+| `id` | UUID primary key | Automatically generated vehicle identifier |
+| `registration_number` | TEXT UNIQUE NOT NULL | Human-facing internal vehicle identifier |
+| `company_name` | TEXT NOT NULL | Manufacturer/company |
+| `vehicle_name` | TEXT | Optional readable name for listings |
+| `category` | TEXT | Optional filter category |
+| `specifications` | JSONB NOT NULL DEFAULT `{}` | Flexible vehicle specifications |
+| `vehicle_images` | BYTEA[] NOT NULL DEFAULT `{}` | Multiple uploaded image files stored in PostgreSQL |
+| `brochure_pdf` | BYTEA | Uploaded brochure PDF bytes |
+| `brochure_filename` | TEXT | Original brochure filename for download display |
+| `operational_hours` | BIGINT | Optional meter reading |
+| `description` | TEXT NOT NULL DEFAULT `''` | Listing description |
+| `price` | NUMERIC(14,2) | Sale price; NULL means contact for a quote |
+| `units_available` | INTEGER NOT NULL DEFAULT 1 CHECK (`units_available` >= 0) | Number of units available for sale |
+| `status` | TEXT NOT NULL DEFAULT `'available'` | Availability/maintenance/archive state |
+| `created_at` | TIMESTAMPTZ NOT NULL DEFAULT NOW() | Creation time |
+| `updated_at` | TIMESTAMPTZ NOT NULL DEFAULT NOW() | Last update time |
+
+## 3. `users`
+
+Customers are created or updated when an enquiry arrives. Phone number is normalized and uniquely identifies a customer.
+
+| Column | Type | Purpose |
+| --- | --- | --- |
+| `id` | UUID primary key | Automatically generated customer identifier |
+| `name` | TEXT NOT NULL | Customer name |
+| `phone_number` | TEXT UNIQUE NOT NULL | Normalized phone number |
+| `whatsapp_number` | TEXT | Optional WhatsApp number |
+| `email` | TEXT | Optional email |
+| `created_at` | TIMESTAMPTZ NOT NULL DEFAULT NOW() | Creation time |
+| `updated_at` | TIMESTAMPTZ NOT NULL DEFAULT NOW() | Last update time |
+
+## 4. `rented_history`
+
+One row records a rental transaction/history entry for a rental vehicle and customer.
+
+| Column | Type | Purpose |
+| --- | --- | --- |
+| `id` | UUID primary key | Automatically generated history identifier |
+| `vehicle_id` | UUID NOT NULL REFERENCES `rental_vehicles(id)` | Rented listing |
+| `registration_number` | TEXT NOT NULL | Registration snapshot at transaction time |
+| `user_id` | UUID NOT NULL REFERENCES `users(id)` | Customer |
+| `paid_amount` | NUMERIC(14,2) | Amount paid/agreed |
+| `start_date` | DATE NOT NULL | Rental start |
+| `end_date` | DATE NOT NULL CHECK (`end_date` >= `start_date`) | Rental end |
+| `created_at` | TIMESTAMPTZ NOT NULL DEFAULT NOW() | Record creation time |
+
+## 5. `sale_history`
+
+One row records a completed or recorded sale for a sale vehicle and customer.
+
+| Column | Type | Purpose |
+| --- | --- | --- |
+| `id` | UUID primary key | Automatically generated history identifier |
+| `vehicle_id` | UUID NOT NULL REFERENCES `sale_vehicles(id)` | Sale listing |
+| `registration_number` | TEXT NOT NULL | Registration snapshot at transaction time |
+| `company_name` | TEXT NOT NULL | Company snapshot at transaction time |
+| `specifications` | JSONB NOT NULL DEFAULT `{}` | Specification snapshot at transaction time |
+| `vehicle_images` | BYTEA[] NOT NULL DEFAULT `{}` | Image snapshot for the sale record |
+| `brochure_pdf` | BYTEA | Brochure snapshot, if present |
+| `description` | TEXT NOT NULL DEFAULT `''` | Description snapshot |
+| `user_id` | UUID NOT NULL REFERENCES `users(id)` | Customer |
+| `final_price` | NUMERIC(14,2) NOT NULL | Agreed final sale price |
+| `sold_date` | DATE NOT NULL | Sale date |
+| `created_at` | TIMESTAMPTZ NOT NULL DEFAULT NOW() | Record creation time |
+
+## 6. `enquiries`
+
+Retained as the website's enquiry inbox. A row may refer to a rental vehicle, a sale vehicle, or neither for a general enquiry.
+
+| Column | Type | Purpose |
+| --- | --- | --- |
+| `id` | UUID primary key | Automatically generated enquiry identifier |
+| `user_id` | UUID NOT NULL REFERENCES `users(id)` | Customer who submitted the enquiry |
+| `rental_vehicle_id` | UUID REFERENCES `rental_vehicles(id)` | Optional rental listing |
+| `sale_vehicle_id` | UUID REFERENCES `sale_vehicles(id)` | Optional sale listing |
+| `registration_number` | TEXT | Registration snapshot for the enquiry |
+| `enquiry_type` | TEXT NOT NULL CHECK (`enquiry_type` IN (`'normal'`, `'rental'`, `'buyer'`)) | Enquiry purpose |
+| `location` | TEXT | Optional site/location |
+| `requested_date` | DATE | Optional requested date |
+| `details` | TEXT | Customer message |
+| `status` | TEXT NOT NULL DEFAULT `'live'` CHECK (`status` IN (`'live'`, `'solved'`)) | Inbox state |
+| `created_at` | TIMESTAMPTZ NOT NULL DEFAULT NOW() | Submission time |
+| `solved_at` | TIMESTAMPTZ | Time the enquiry was solved |
+| `updated_at` | TIMESTAMPTZ NOT NULL DEFAULT NOW() | Last update time |
+
+## Rules and migration notes
+
+- The API alone reads and writes these tables.
+- Rental listings use hourly rates and available unit counts; sale listings use sale prices and available unit counts.
+- A vehicle may be listed for rent, sale, or both by creating a record in the corresponding table. If both listings should represent the exact same physical vehicle, the matching registration number links the records; each table keeps its own independent row and id.
+- Image and PDF bytes are stored directly in PostgreSQL. The API returns file endpoints/metadata to the clients, not base64 blobs in listing JSON.
+- Phone number is normalized before user lookup/insert; repeat enquiries reuse the existing user.
+- Enquiries can reference at most one of `rental_vehicle_id` or `sale_vehicle_id` (enforce with a CHECK constraint).
+- The migration must create the proposed tables and copy existing machine records into the appropriate rental/sale table(s) without dropping or truncating the old tables. Old tables are removed only in a separately approved cleanup after migration verification.
+- The schema contains no admin-users table; the single admin remains configured through API environment variables.
